@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>神姫ムーブ作成ツール</title>
+    <title>神姫PROJECT ムーブ表・行動チャート作成ツール</title>
+    <meta name="description" content="神姫PROJECTのムーブ表・行動チャートをブラウザで作成できる無料の非公式ファンツール。アビリティの使用順序やターン管理、保存・読込に対応。">
 
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<h1>神姫ムーブ作成ツール-by銀本枯渇の人</h1>
+<h1>神姫ムーブ作成ツール</h1>
 
 <div id="party">
     <div id="left-column">
@@ -216,7 +217,9 @@
         <p>② アビリティの色変更：PCではボタンを右クリック、スマホでは長押しします。</p>
         <p>③ 攻撃ボタンを押すと次のターンへ進みます。各ターンのアビ使用回数は自動計算されます。</p>
         <p>④ 各行動の「＋」で直前にアビリティを挿入、「編集」で内容を修正できます。☰ をドラッグすると同じターン内で並び替えできます。</p>
-        <p>⑤ 📝でメモ、×で削除。保存・読込でJSONファイルとしてムーブを保存・復元できます。</p>
+        <p>⑤ 入力を途中からやり直すときは、該当ターンの「ここから作り直す」を押します。そのターン以降の行動が削除され、指定したターンから再開できます。</p>
+        <p>⑥ 📝でメモ、×で削除。保存・読込でJSONファイルとしてムーブを保存・復元できます。</p>
+        <p>⑦ 長い行動表を見終わったら、右下の「↑ 先頭へ」でページの一番上に戻れます。</p>
         <p>※ 神姫PROJECTの非公式ファンツールです。β版のため、不具合やご要望があればお知らせください。</p>
     </div>
 </details>
@@ -298,6 +301,8 @@
         </div>
     </form>
 </dialog>
+
+<button id="back-to-top" type="button" onclick="scrollToPageTop()" aria-label="ページ先頭へ戻る" hidden>↑ 先頭へ</button>
 
 <script src="script.js"></script>
 

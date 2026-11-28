@@ -146,6 +146,44 @@ function endTurnEdit() {
 
 }
 
+// 履歴から次に入力すべきターンを求める。
+// 最終ターンの攻撃が残っている場合だけ、次ターンに進む。
+function getNextTurnFromMoves() {
+    if (moves.length === 0) return 1;
+    const lastTurn = Math.max(...moves.map(move => Number(move.turn) || 1));
+    const lastTurnMoves = moves.filter(move => Number(move.turn) === lastTurn);
+    const lastMove = lastTurnMoves[lastTurnMoves.length - 1];
+    return lastTurn + (lastMove?.type === "attack" ? 1 : 0);
+}
+
+function syncCurrentTurn() {
+    currentTurn = getNextTurnFromMoves();
+    if (editingTurn !== null && editingTurn > currentTurn) editingTurn = null;
+}
+
+// 指定ターン以降を消して、そのターンから入力し直す。
+function restartFromTurn(turn) {
+    turn = Number(turn);
+    if (!Number.isInteger(turn) || turn < 1) return;
+    const toDelete = moves.filter(move => Number(move.turn) >= turn).length;
+    if (!confirm(`ターン${turn}以降の行動（${toDelete}件）を削除して、ターン${turn}から作り直します。\nこの操作は元に戻せません。続行しますか？`)) return;
+    moves = moves.filter(move => Number(move.turn) < turn);
+    editingTurn = null;
+    currentTurn = turn;
+    updateLog();
+}
+
+function scrollToPageTop() {
+    window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function updateBackToTopVisibility() {
+    const button = document.getElementById('back-to-top');
+    if (!button) return;
+    button.hidden = window.scrollY < 350;
+}
+window.addEventListener('scroll', updateBackToTopVisibility, {passive: true});
+
 // 行動履歴を画面に表示
 function updateLog() {
 
@@ -277,11 +315,17 @@ function updateLog() {
 
         </h3>
 
-        <button
-            class="turn-edit-button"
-            onclick="openAbilityEditor('append', 0, ${turn})">
-            ＋ 末尾にアビを追加
-        </button>
+        <div class="turn-actions">
+            <button class="turn-edit-button"
+                onclick="openAbilityEditor('append', 0, ${turn})">
+                ＋ 末尾にアビを追加
+            </button>
+            <button class="restart-turn-button"
+                onclick="restartFromTurn(${turn})"
+                title="このターン以降を削除して作り直す">
+                ここから作り直す
+            </button>
+        </div>
 
         ${turnHtml}
 
@@ -293,25 +337,10 @@ function updateLog() {
 }
 
 function undo() {
-
     if (moves.length === 0) return;
-
-    // 最後の行動を取得
-    let lastMove = moves[moves.length - 1];
-
-    // 攻撃だったらターンを戻す
-    if (
-        lastMove.text === "バーストON攻撃" ||
-        lastMove.text === "バーストOFF攻撃"
-    ) {
-        currentTurn--;
-    }
-
-    // 最後の行動を削除
     moves.pop();
-
+    syncCurrentTurn();
     updateLog();
-
 }
 
 function resetLog() {
@@ -372,11 +401,9 @@ function changeColor(button) {
 }
 
 function deleteMove(id) {
-
     moves = moves.filter(move => move.id !== id);
-
+    syncCurrentTurn();
     updateLog();
-
 }
 
 function editMemo(id) {
@@ -446,9 +473,9 @@ function loadData(event) {
 
         const data = JSON.parse(e.target.result);
 
-        currentTurn = Number(data.currentTurn) || 1;
         moves = Array.isArray(data.moves) ? data.moves : [];
         editingTurn = null;
+        syncCurrentTurn();
 
         document.getElementById("hero").value = data.hero;
         document.getElementById("char1").value = data.char1;
@@ -565,3 +592,4 @@ function dragLeave(event) {
 
 }
 updateLog();
+updateBackToTopVisibility();
