@@ -6,7 +6,52 @@
     <title>神姫PROJECT ムーブ表・行動チャート作成ツール</title>
     <meta name="description" content="神姫PROJECTのムーブ表・行動チャートをブラウザで作成できる無料の非公式ファンツール。アビリティの使用順序やターン管理、保存・読込に対応。">
 
-    <link rel="stylesheet" href="style.css">
+    <!-- CSSの旧版キャッシュを避け、履歴の1行表示をHTMLでも保証する -->
+    <link rel="stylesheet" href="style.css?v=20261222-nowrap2">
+    <style>
+        /* 行動表は必要な横幅でカードを並べ、全体を横スクロールさせる */
+        #log-container { max-width: 100%; overflow-x: auto; }
+        #log { display: flex; width: max-content; min-width: 100%; gap: 16px; align-items: flex-start; }
+        #log > .turn {
+            flex: 0 0 auto;
+            width: max-content;
+            min-width: 340px;
+            max-width: none;
+            box-sizing: border-box;
+            overflow-wrap: normal;
+        }
+        /* アビ名と操作ボタンは1行、回数とメモは別行 */
+        #log .move {
+            display: grid;
+            grid-template-columns: 20px max-content repeat(4, max-content);
+            align-items: center;
+            column-gap: 5px;
+            row-gap: 3px;
+            width: max-content;
+            min-width: 100%;
+            max-width: none;
+            flex-wrap: nowrap;
+            white-space: nowrap;
+        }
+        #log .move-text {
+            display: block;
+            flex: 0 0 auto;
+            width: max-content;
+            min-width: max-content;
+            white-space: nowrap;
+            word-break: normal;
+            overflow-wrap: normal;
+        }
+        #log .move .drag-handle,
+        #log .move button { flex-shrink: 0; white-space: nowrap; }
+        #log .move .memo {
+            grid-column: 1 / -1;
+            width: auto;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+        #log .turn h3 { white-space: nowrap; }
+    </style>
 </head>
 <body>
 
