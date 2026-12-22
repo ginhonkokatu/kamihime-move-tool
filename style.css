@@ -282,3 +282,112 @@ input {
 #back-to-top { position:fixed; right:18px; bottom:20px; z-index:200; width:auto; min-width:94px; height:42px; padding:8px 14px; border:1px solid #666; border-radius:22px; background:#303a49; color:#fff; box-shadow:0 2px 8px rgba(0,0,0,.2); font-size:13px; }
 #back-to-top[hidden] { display:none; }
 #back-to-top:hover { background:#47586b; }
+
+
+/* 端末・ブラウザ倍率によるレイアウト差を抑える */
+html { scroll-behavior: smooth; }
+body { box-sizing: border-box; margin: 0; min-width: 0; }
+*, *::before, *::after { box-sizing: border-box; }
+#log-container { max-width: 100%; min-width: 0; -webkit-overflow-scrolling: touch; }
+#log { width: max-content; min-width: 100%; }
+#log .turn { flex: 0 0 270px; width: 270px; min-width: 270px; max-width: 270px; overflow-wrap: anywhere; }
+#log .move { min-width: 0; }
+#log .move-text { min-width: 0; overflow-wrap: anywhere; }
+
+/* 固定の先頭ボタンは画面端・ブラウザ倍率・スマホのセーフエリアに対応 */
+#back-to-top {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: max(20px, env(safe-area-inset-bottom, 0px));
+    z-index: 1000;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    min-width: 112px;
+    max-width: calc(100vw - 32px);
+    height: auto;
+    min-height: 48px;
+    padding: 10px 16px;
+    margin: 0;
+    border-radius: 24px;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-align: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#back-to-top[hidden] { display: none !important; }
+#back-to-top:focus-visible { outline: 3px solid #1976d2; outline-offset: 3px; }
+@media (max-width: 600px) {
+    #back-to-top { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); min-height: 48px; min-width: 100px; padding: 10px 12px; }
+    #log .turn { flex-basis: 260px; width: 260px; min-width: 260px; max-width: 260px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+}
+
+
+/* ver0.9.1: 行動表を折り返さず、ターンごとに必要な横幅を確保 */
+#log {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    align-items: flex-start;
+}
+
+/* 行動が増えてもターンのカードを縮めず、横スクロールで閲覧 */
+#log .turn {
+    flex: 0 0 auto;
+    width: max-content;
+    min-width: 320px;
+    max-width: none;
+    overflow-wrap: normal;
+}
+
+/* ドラッグハンドル・アビ名・編集ボタンを必ず横一列に配置。
+   メモだけは独立した行に表示する。 */
+#log .move {
+    display: grid;
+    grid-template-columns: 20px max-content repeat(4, max-content);
+    align-items: center;
+    column-gap: 5px;
+    row-gap: 3px;
+    width: max-content;
+    min-width: 100%;
+    max-width: none;
+    flex-wrap: nowrap;
+}
+
+#log .move-text {
+    min-width: max-content;
+    flex: none;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+#log .move button {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#log .move .memo {
+    grid-column: 1 / -1;
+    width: auto;
+    max-width: 320px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* ターン見出しは明示的な改行（回数の内訳）だけを残す */
+#log .turn h3 {
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    #log .turn { flex-basis: auto; width: max-content; min-width: 320px; max-width: none; }
+}
