@@ -113,6 +113,7 @@ function addMove(type, name, color = "") {
     });
 
     updateLog();
+    scrollToActionWhenAdded();
 
 }
 
@@ -127,6 +128,7 @@ function addAbility(button, id, number) {
     moves.push({ id: Date.now() + Math.random(), turn: targetTurn,
         type: "ability", ...info, color: button.dataset.color || "", memo: "" });
     updateLog();
+    scrollToActionWhenAdded();
 
 }
 
@@ -300,7 +302,7 @@ function updateLog() {
 
         // HTMLが完成した後に表示
         log.innerHTML += `
-    <div class="turn">
+    <div class="turn" data-turn="${turn}">
 
         <h3>
             ターン${turn}（アビ${turnAbilityCount}回）
@@ -593,3 +595,48 @@ function dragLeave(event) {
 }
 updateLog();
 updateBackToTopVisibility();
+
+
+// 右の行動履歴を独立スクロールする。左の操作パネルやページは動かさない。
+function bringActionIntoLogView(actionElement, behavior = 'smooth') {
+    const container = document.getElementById('log-container');
+    if (!container || !actionElement) return;
+    const wrapRect = container.getBoundingClientRect();
+    const turnElement = actionElement.closest('.turn') || actionElement;
+    const turnRect = turnElement.getBoundingClientRect();
+    const rect = actionElement.getBoundingClientRect();
+    const margin = 12;
+
+    // 横方向はターンカードの左端を揃え、行動名が途中から欠けるのを防ぐ。
+    const dx = turnRect.left - wrapRect.left - margin;
+    // 縦方向は追加された行動が隠れないようにする。
+    const topEdge = wrapRect.top + margin;
+    const bottomEdge = wrapRect.bottom - margin;
+    let dy = 0;
+    if (rect.bottom > bottomEdge) dy = rect.bottom - bottomEdge;
+    else if (rect.top < topEdge) dy = rect.top - topEdge;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        container.scrollBy({left: dx, top: dy, behavior});
+    }
+}
+
+function scrollToActionWhenAdded() {
+    const id = moves[moves.length - 1]?.id;
+    if (id == null) return;
+    requestAnimationFrame(() => {
+        const target = Array.from(document.querySelectorAll('#log .move')).find(el => Number(el.dataset.id) === Number(id));
+        bringActionIntoLogView(target, 'auto');
+    });
+}
+
+function scrollToActiveTurn() {
+    const container = document.getElementById('log-container');
+    if (!container) return;
+    const current = editingTurn ?? currentTurn;
+    const cards = Array.from(document.querySelectorAll('#log .turn'));
+    const target = cards.find(card => Number(card.dataset.turn) === current) || cards[cards.length - 1];
+    if (!target) return;
+    const items = target.querySelectorAll('.move');
+    const lastItem = items[items.length - 1] || target;
+    bringActionIntoLogView(lastItem);
+}

@@ -391,3 +391,93 @@ body { box-sizing: border-box; margin: 0; min-width: 0; }
 @media (max-width: 600px) {
     #log .turn { flex-basis: auto; width: max-content; min-width: 320px; max-width: none; }
 }
+
+
+/* 2026-12-30: PC画面の左右分割（入力中も行動履歴を確認） */
+body { margin: 0; padding: 0; min-width: 0; }
+.app-header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 10px 18px; background: #fff;
+    border-bottom: 1px solid #d9dde5;
+}
+.app-header h1 { margin: 0; font-size: 21px; white-space: nowrap; }
+.app-subtitle { color: #536072; font-size: 12px; }
+#workspace { display: block; }
+.workspace-pane { min-width: 0; }
+.pane-title { font-size: 16px; margin: 0 0 10px; }
+#history-pane { min-width: 0; }
+.history-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.history-header .pane-title { margin: 0; }
+#jump-latest { width: auto; height: 34px; margin: 0; padding: 5px 12px; font-size: 12px; white-space: nowrap; background: #fff; border: 1px solid #9faaba; border-radius: 5px; }
+#jump-latest:hover { background: #edf4fc; }
+
+@media (min-width: 901px) {
+    html, body { height: 100%; }
+    body { height: 100dvh; min-height: 400px; display: flex; flex-direction: column; overflow: hidden; }
+    .app-header { flex: 0 0 auto; min-height: 54px; }
+    #workspace {
+        flex: 1 1 auto; min-height: 0; width: 100%;
+        display: grid; grid-template-columns: minmax(385px, 37%) minmax(0, 1fr);
+        gap: 14px; padding: 14px;
+    }
+    .workspace-pane {
+        min-height: 0; border: 1px solid #d5dae2; border-radius: 10px;
+        background: #fff; padding: 12px;
+    }
+    #operation-pane { overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+    #history-pane { display: flex; flex-direction: column; overflow: hidden; }
+    #log-container {
+        flex: 1 1 auto; min-height: 0; width: 100%;
+        overflow-x: auto; overflow-y: auto;
+        margin: 0; padding: 8px; background: #f7f8fa;
+        border: 1px solid #e1e5ea; border-radius: 7px;
+        overscroll-behavior: contain;
+    }
+    #log { align-items: flex-start; }
+    #party { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin: 0 0 10px; }
+    #left-column, #right-column { display: contents; }
+    #party .character { min-width: 0; margin: 0; padding: 9px; border: 1px solid #e1e5e9; background: #fafbfc; }
+    #party .character h2 { font-size: 13px; margin: 0 0 5px; }
+    #party .character input { width: 100%; min-width: 0; height: 31px; padding: 3px 7px; font-size: 14px; }
+    #party .buttons { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; margin-top: 6px; }
+    #party .buttons button { width: 100%; min-width: 0; height: 30px; margin: 0; padding: 3px 1px; font-size: 12px; white-space: nowrap; }
+    #party #right-column > .character:last-child .buttons { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #party .summon-row { gap: 4px; margin-bottom: 4px; }
+    #party .summon-row button { width: 48px; height: 30px; margin: 0; padding: 0; font-size: 12px; }
+    #party .character hr { margin: 7px 0; }
+    #usage-help { margin: 7px 0; padding: 9px 11px; }
+    #usage-help summary { font-size: 13px; }
+    #control-buttons { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; margin: 10px 0; width: 100%; }
+    #control-buttons button { min-width: 0; width: 100%; min-height: 36px; height: 39px; margin: 0; padding: 3px 5px; font-size: 12px; }
+    #turnEditStatus { position: static; font-size: 12px; }
+    #turn-ability-counter { position: static; flex: 0 0 auto; padding: 8px 12px; margin-bottom: 9px; gap: 5px 10px; }
+    #counter-total { font-size: 17px; }
+    #back-to-top { display: none !important; }
+    #operation-pane > br, #operation-pane > hr { display: none; }
+    #operation-pane > #control-buttons + #fileInput + br { display: none; }
+}
+@media (max-width: 900px) {
+    body { min-width: 0; padding: 10px; }
+    .app-header { margin: -10px -10px 12px; padding: 10px 12px; }
+    .app-header h1 { font-size: 18px; }
+    .app-subtitle { display: none; }
+    #operation-pane { margin-bottom: 18px; }
+    #party { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 10px; }
+    #left-column,#right-column { display: contents; }
+    #party .character { min-width: 0; margin-bottom: 0; padding: 10px; }
+    #party .character input { max-width: 100%; width: 100%; }
+    #party .buttons { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
+    #party .buttons button { width: 100%; min-width: 0; margin: 0; font-size: 13px; padding: 3px 1px; }
+    #party #right-column > .character:last-child .buttons { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #control-buttons { flex-wrap: wrap; gap: 5px; margin: 12px 0; }
+    #control-buttons button { width: calc(50% - 5px); min-width: 0; margin: 0; }
+    #turn-ability-counter { position: sticky; top: 0; z-index: 90; }
+    #log-container { max-width: 100%; overflow-x: auto; overflow-y: visible; }
+}
+@media (max-width: 560px) {
+    #party { grid-template-columns: minmax(0,1fr); }
+    #party .buttons { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    #party .buttons button { font-size: 14px; }
+    #party .character h2 { margin: 0 0 6px; font-size: 15px; }
+    #party .character { padding: 10px; }
+}
