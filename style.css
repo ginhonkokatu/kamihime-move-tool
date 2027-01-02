@@ -481,3 +481,136 @@ body { margin: 0; padding: 0; min-width: 0; }
     #party .character h2 { margin: 0 0 6px; font-size: 15px; }
     #party .character { padding: 10px; }
 }
+
+/* ローカル試作：モードタブ／ベートーヴェン譜面色枠 */
+.test-indicator { margin-left:auto; border:1px solid #c9a358; border-radius:20px; padding:5px 12px; color:#7c5617; background:#fff8e8; font-size:12px; white-space:nowrap; }
+.mode-tabs { display:flex; flex:0 0 auto; gap:7px; padding:9px 15px 2px; background:#f5f5f5; border-bottom:1px solid #e2e4ea; }
+.mode-tabs button { width:auto; min-width:150px; height:38px; border:1px solid #c9d1dd; background:#f1f3f8; color:#3b485b; margin:0; padding:8px 18px; font-size:14px; border-radius:9px 9px 0 0; font-weight:700; }
+.mode-tabs button[aria-selected="true"] { color:#173b6b; background:#fff; border-color:#508bc5; border-bottom:3px solid #508bc5; }
+#beethoven-panel[hidden] { display:none !important; }
+#beethoven-panel { border:1px solid #a4bdd6; border-radius:8px; margin:6px 0 12px; padding:10px; background:#f4f8fd; }
+.score-panel-heading { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:13px; }
+.score-panel-heading span { border:1px solid #c9a358; background:#fff7df; border-radius:4px; padding:2px 6px; font-size:10px; }
+.score-counts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+.score-count-item { min-width:0; border-radius:7px; border:2px solid var(--score-accent); background:#fff; display:flex; justify-content:space-between; align-items:center; padding:7px 9px; color:#333; font-size:14px; }
+.score-count-item strong { font-size:20px; }
+.score-red { --score-accent:#d0525c; }.score-yellow { --score-accent:#d5a02b; }.score-green { --score-accent:#39906b; }.score-blue { --score-accent:#4386c7; }
+#score-pending { font-size:12px; color:#425066; margin-top:9px; }
+.score-panel-note { font-size:11px; line-height:1.5; margin:6px 0; color:#5f697a; }
+.sample-button { display:block; height:30px; width:auto; margin:8px 0 0; padding:4px 8px; background:white; border:1px solid #8ba8c7; border-radius:5px; font-size:12px; }
+#log .score-frame { --frame-color:#d0525c; --frame-bg:#fff3f5; border:3px solid var(--frame-color); background:var(--frame-bg); border-radius:9px; padding:7px; width:max-content; min-width:100%; margin:10px 0; }
+#log .score-frame[data-score="red"] { --frame-color:#d0525c; --frame-bg:#fff1f1; }
+#log .score-frame[data-score="yellow"] { --frame-color:#d5a02b; --frame-bg:#fff8e5; }
+#log .score-frame[data-score="green"] { --frame-color:#39906b; --frame-bg:#f0fbf4; }
+#log .score-frame[data-score="blue"] { --frame-color:#4386c7; --frame-bg:#eff6ff; }
+#log .score-frame .move { margin-bottom:4px; }
+#log .score-gained { font-size:12px; color:#303845; font-weight:700; padding:3px 5px 1px; text-align:right; white-space:nowrap; }
+#log .score-warning { display:block; color:#a34c38; font-size:11px; margin-top:3px; }
+@media(max-width:900px){ .mode-tabs { padding:8px 10px 2px; } .app-header { flex-wrap:wrap; }.test-indicator { padding:4px 8px; font-size:11px; } }
+@media(max-width:560px){ .mode-tabs button { min-width:0; flex:1; padding:7px 6px; font-size:13px; } .score-count-item {padding:5px 7px; font-size:12px;}.score-count-item strong{font-size:17px;} }
+
+/* ベートーヴェン試作：色別カウンターのホバー／タップ詳細 */
+#beethoven-panel { overflow: visible; }
+.score-counts { position: relative; }
+.score-count-item { position: relative; width:100%; font-family:inherit; text-align:left; cursor:pointer; }
+.score-count-item small { display:block; color:#67768a; font-size:9px; font-weight:400; }
+.score-count-item:focus-visible { outline:3px solid #377cb2; outline-offset:3px; }
+.score-count-item:hover, .score-count-item.score-tooltip-open { background: #fffdf5; }
+.score-tooltip {
+    display: none; position: absolute; z-index: 999; left: 0; top: calc(100% + 10px);
+    width: min(380px, calc(100vw - 40px)); max-height: min(64vh, 520px);
+    overflow-y: auto; box-sizing: border-box; border:1px solid #9aaec6;
+    border-top: 4px solid var(--score-accent); border-radius:9px;
+    background:white; box-shadow:0 8px 24px rgba(32,52,72,.22);
+    color:#293345; padding:13px; font-size:12px; font-weight:400; line-height:1.5;
+    white-space: normal; text-align:left; pointer-events:none;
+}
+.score-count-item:nth-child(3) .score-tooltip, .score-count-item:nth-child(4) .score-tooltip {left:auto; right:0;}
+.score-count-item:hover .score-tooltip,
+.score-count-item:focus-visible .score-tooltip,
+.score-count-item.score-tooltip-open .score-tooltip {display:block;}
+.score-tooltip-title {font-size:15px; font-weight:700; margin-bottom:4px;}
+.score-tooltip-summary {margin:0 0 9px; color:#596779; font-size:11px;}
+.score-effect-list {list-style:none; margin:0; padding:0; display:grid; gap:6px;}
+.score-effect {display:grid; grid-template-columns:46px minmax(0,1fr); gap:8px; align-items:start; padding:7px; border-radius:5px; background:#f2f4f7;}
+.score-effect-active {background:#ecf7f0; border-left:3px solid #2b875f; padding-left:4px;}
+.score-effect-locked {color:#79818e; opacity:.75;}
+.score-effect-level {font-weight:700; white-space:nowrap; color:inherit;}
+.score-effect-active .score-effect-level::before {content:"✓ "; color:#298658;}
+.score-tooltip-detail {font-weight:700; font-size:11px; margin:10px 0 0;}
+.score-tooltip-note {color:#657385; border-top:1px solid #e1e6ed; padding-top:8px; margin:10px 0 0; font-size:10px;}
+/* スマホはカウンターをタップして開き、縦方向に表示する */
+@media (hover:none), (max-width:560px) {
+    .score-tooltip {left:0; bottom:auto; top:calc(100% + 10px); width:min(340px, calc(100vw - 32px));}
+    .score-count-item:nth-child(3) .score-tooltip, .score-count-item:nth-child(4) .score-tooltip {left:auto; right:0;}
+}
+
+/* ベートーヴェン：有効な材料のみ着色。MAXCOUNTで破棄した行は枠外。 */
+#log .score-frame[data-score="none"] { --frame-color:#777e8b; --frame-bg:#f3f4f6; }
+#log .score-linked { outline: 3px solid var(--linked-color); outline-offset:-3px; border-radius:5px; }
+#log .score-linked-red { --linked-color:#d0525c; }
+#log .score-linked-yellow { --linked-color:#d5a02b; }
+#log .score-linked-green { --linked-color:#39906b; }
+#log .score-linked-blue { --linked-color:#4386c7; }
+#log .score-linked-none { --linked-color:#777e8b; }
+#log .score-gained-separate { background:#f7f7f7; border:2px solid #aaa; border-radius:5px; padding:5px; margin:4px 0 12px; }
+#log .score-gained-separate[data-score="red"] { border-color:#d0525c; }
+#log .score-gained-separate[data-score="yellow"] { border-color:#d5a02b; }
+#log .score-gained-separate[data-score="green"] { border-color:#39906b; }
+#log .score-gained-separate[data-score="blue"] { border-color:#4386c7; }
+#log .score-warning { white-space:normal; }
+
+
+/* ベートーヴェン1～3アビは黄固定。通常モードのボタン色設定は保持する。 */
+body.beethoven-mode #left-column > .character:first-child .buttons button:nth-child(-n+3) {
+    background-color: #ffbf47 !important;
+    border-color: #c18b18;
+    color: #252525;
+}
+
+
+/* ベートーヴェン専用：行動表の各ターンに譜面カウンターを表示 */
+#log .turn-score-summary {
+    margin: 10px 0 8px;
+    padding: 8px;
+    border: 1px solid #cad5e1;
+    border-radius: 7px;
+    background: #f2f6fa;
+    box-sizing: border-box;
+    min-width: 0;
+}
+#log .turn-score-heading {
+    font-size: 12px;
+    line-height: 1.4;
+    font-weight: 700;
+    margin: 0 0 7px;
+    color: #334155;
+    white-space: nowrap;
+}
+#log .turn-score-heading small { font-size: 11px; font-weight: 400; }
+#log .turn-score-counts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+}
+#log .turn-score-count {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 5px 2px;
+    border: 2px solid var(--score-accent);
+    border-radius: 6px;
+    background: #fff;
+    line-height: 1.2;
+    font-size: 12px;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+#log .turn-score-count strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+#log .turn-score-red { --score-accent: #d0525c; }
+#log .turn-score-yellow { --score-accent: #d5a02b; }
+#log .turn-score-green { --score-accent: #39906b; }
+#log .turn-score-blue { --score-accent: #4386c7; }

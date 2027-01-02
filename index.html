@@ -7,7 +7,7 @@
     <meta name="description" content="神姫PROJECTのムーブ表・行動チャートをブラウザで作成できる無料の非公式ファンツール。アビリティの使用順序やターン管理、保存・読込に対応。">
 
     <!-- CSSの旧版キャッシュを避け、履歴の1行表示をHTMLでも保証する -->
-    <link rel="stylesheet" href="style.css?v=20261230-split1">
+    <link rel="stylesheet" href="style.css?v=beethoven-turnscore-labels-20270103">
     <style>
         /* 行動表は必要な横幅でカードを並べ、全体を横スクロールさせる */
         #log-container { max-width: 100%; overflow-x: auto; }
@@ -58,11 +58,33 @@
 <header class="app-header">
     <h1>神姫ムーブ作成ツール</h1>
     <span class="app-subtitle">行動チャートを作りながら確認できます</span>
+    <span class="test-indicator">ローカル試作版・未公開</span>
 </header>
+
+<nav class="mode-tabs" role="tablist" aria-label="モード切り替え">
+    <button id="tab-normal" type="button" role="tab" aria-selected="true" aria-controls="workspace" onclick="setMode('normal')">通常モード</button>
+    <button id="tab-beethoven" type="button" role="tab" aria-selected="false" aria-controls="workspace" onclick="setMode('beethoven')">ベートーヴェン専用</button>
+</nav>
 
 <main id="workspace">
     <section id="operation-pane" class="workspace-pane" aria-label="操作パネル">
         <h2 class="pane-title">操作パネル</h2>
+        <section id="beethoven-panel" hidden aria-label="譜面カウンター">
+            <div class="score-panel-heading">
+                <strong>譜面獲得数（このターン）</strong>
+                <span id="score-turn-label">ターン1</span>
+            </div>
+            <div class="score-counts" aria-live="polite">
+                <button type="button" class="score-count-item score-red" data-score-color="red" aria-expanded="false" aria-describedby="score-tooltip-red" onclick="toggleScoreTooltip(event, 'red')"><span>紅 <small>効果</small></span><strong id="score-red">0</strong></button>
+                <button type="button" class="score-count-item score-yellow" data-score-color="yellow" aria-expanded="false" aria-describedby="score-tooltip-yellow" onclick="toggleScoreTooltip(event, 'yellow')"><span>黄 <small>効果</small></span><strong id="score-yellow">0</strong></button>
+                <button type="button" class="score-count-item score-green" data-score-color="green" aria-expanded="false" aria-describedby="score-tooltip-green" onclick="toggleScoreTooltip(event, 'green')"><span>翠 <small>効果</small></span><strong id="score-green">0</strong></button>
+                <button type="button" class="score-count-item score-blue" data-score-color="blue" aria-expanded="false" aria-describedby="score-tooltip-blue" onclick="toggleScoreTooltip(event, 'blue')"><span>蒼 <small>効果</small></span><strong id="score-blue">0</strong></button>
+            </div>
+            <div id="score-pending">現在ターンの未変換：なし</div>
+            <p class="score-panel-note">過去ターンの譜面枚数は、右側の各ターン見出しにも表示します。</p>
+            <p class="score-panel-note">旋律は神姫の色付きアビで最大3つまで保持します。ベートーヴェンの1～3アビは黄固定です。ベートーヴェン自身の1～4アビは旋律を獲得しません。3つ溜まった後の神姫の色アビはMAXCOUNTで破棄します。ベートーヴェン1アビ使用時に譜面を判定し、旋律が3つ未満なら無効・譜面なし、3つ揃っても成立しない組み合わせなら異常耐性UP・譜面なしです。各譜面は1ターンに最大5枚。カウンターをマウスオーバー／タップすると枚数別効果を確認できます。</p>
+            <button type="button" class="sample-button" onclick="loadScoreDemo()">動作サンプルを読み込む</button>
+        </section>
 
 <div id="party">
     <div id="left-column">
@@ -271,8 +293,11 @@
         <p>③ 攻撃ボタンを押すと次のターンへ進みます。各ターンのアビ使用回数は自動計算されます。</p>
         <p>④ 各行動の「＋」で直前にアビリティを挿入、「編集」で内容を修正できます。☰ をドラッグすると同じターン内で並び替えできます。</p>
         <p>⑤ 入力を途中からやり直すときは、該当ターンの「ここから作り直す」を押します。そのターン以降の行動が削除され、指定したターンから再開できます。</p>
-        <p>⑥ 📝でメモ、×で削除。保存・読込でJSONファイルとしてムーブを保存・復元できます。</p>
+        <p>⑥ 📝でメモ、×で削除。JSON保存・読込でムーブを編集可能な状態で保存・復元できます。CSV出力は表計算ソフトで閲覧・共有するための書き出し専用です。</p>
+        <p>⑥補足：旧JSONにはモード情報がありません。通常モードで読み込めば通常モード、ベートーヴェン専用タブで読み込めば専用モードで再解析します。どちらも元のJSONファイル自体は変更しません。</p>
         <p>⑦ PCでは左に操作パネル、右に行動履歴が表示されます。履歴のみ縦横にスクロールでき、「最新の行動へ」で入力位置に戻れます。スマホでは従来の縦表示です。</p>
+        <p>⑧ ベートーヴェン専用タブでは、色付きアビで旋律を最大3つ保持します。4つ目以降はMAXCOUNTで破棄され、直近3つに入れ替わりません。英霊1アビを押すと保持中の3色で譜面と追加効果を判定し、旋律を消費します。</p><p>⑨ 成立しない組み合わせは味方全体の異常耐性UP（累積可）・譜面なしとなります。枠は材料と英霊1アビに付き、MAXCOUNTで破棄した行は枠に含めません。</p>
+        <p>※ 譜面カウンターは現在ターンのみ集計し、各色5枚が上限です。譜面カウンターの効果表示は通常性能の参考値で、専用英霊武器の強化分は含みません。召喚や無色の行動は材料の計算対象外です。</p>
         <p>※ 神姫PROJECTの非公式ファンツールです。β版のため、不具合やご要望があればお知らせください。</p>
     </div>
 </details>
@@ -284,8 +309,9 @@
     <button onclick="attack(false)">バーストOFF<br>攻撃</button>
     <button onclick="undo()">1つ戻る</button>
     <button onclick="resetLog()">履歴全消去</button>
-    <button onclick="saveData()">💾 保存</button>
-    <button onclick="document.getElementById('fileInput').click()">📂 読込</button>
+    <button onclick="saveData()">💾 JSON保存</button>
+    <button onclick="document.getElementById('fileInput').click()">📂 JSON読込</button>
+    <button onclick="exportCsv()" title="行動表をCSV形式で書き出す">📄 CSV出力</button>
 </div>
 
 <input
@@ -362,7 +388,7 @@
 
 <button id="back-to-top" type="button" onclick="scrollToPageTop()" aria-label="ページ先頭へ戻る" hidden>↑ 先頭へ</button>
 
-<script src="script.js?v=20261230-split1"></script>
+<script src="script.js?v=beethoven-turnscore-labels-20270103"></script>
 
 </body>
 </html>

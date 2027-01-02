@@ -15,6 +15,351 @@ let moves = [];
 let draggedMoveId = null;
 let editorAction = null;
 
+// ローカル試作版：通常／ベートーヴェン表示の切替
+let toolMode = "normal";
+let normalHeroName = "";
+const SCORE_COLORS = ["red", "yellow", "green", "blue"];
+const SCORE_NAMES = { red: "紅", yellow: "黄", green: "翠", blue: "蒼" };
+
+// ベートーヴェンの1～3アビは黄アビ固定（旋律は発生しない）。
+// 通常モードで保存したボタン色は変更せず、専用モード中だけ見た目と入力色を上書きする。
+function isFixedBeethovenAbility(characterId, number) {
+    return toolMode === "beethoven" && characterId === "hero" &&
+        Number(number) >= 1 && Number(number) <= 3;
+}
+
+function effectiveAbilityColor(characterId, number, storedColor) {
+    return isFixedBeethovenAbility(characterId, number) ? "yellow" : (storedColor || "");
+}
+
+function effectiveMoveColor(move) {
+    if (move.type !== "ability") return move.color || "";
+    return effectiveAbilityColor(move.characterId, move.abilityNumber, move.color);
+}
+
+function isFixedBeethovenButton(button) {
+    const heroButtons = document.querySelectorAll('#left-column > .character:first-child .buttons button');
+    return toolMode === "beethoven" && Array.from(heroButtons).slice(0, 3).includes(button);
+}
+
+function updateBeethovenFixedButtons() {
+    const heroButtons = document.querySelectorAll('#left-column > .character:first-child .buttons button');
+    heroButtons.forEach((button, index) => {
+        if (toolMode === "beethoven" && index < 3) {
+            button.title = `ベートーヴェン${index + 1}アビ：黄固定・旋律獲得なし`;
+            button.setAttribute('aria-label', `${index + 1}アビ（黄固定・旋律獲得なし）`);
+        } else {
+            button.removeAttribute('aria-label');
+            button.removeAttribute('title');
+        }
+    });
+}
+
+function updateEditorFixedColor() {
+    const character = document.getElementById('editor-character').value;
+    const number = Number(document.getElementById('editor-number').value);
+    const selector = document.getElementById('editor-color');
+    const fixed = isFixedBeethovenAbility(character, number);
+    selector.disabled = fixed;
+    selector.title = fixed ? 'ベートーヴェン1～3アビの色は黄色固定です' : '';
+    if (fixed) selector.value = 'yellow';
+}
+
+
+// 譜面によって発動する効果の段階。2アビとターン終了時のアシストに共通。
+// 数値は通常時のもの。専用英霊武器「コロル・メロディア」の強化分は含まない。
+const SCORE_EFFECTS = {
+    red: [
+        {at: 1, text: "敵全体に、紅譜面の枚数×6回の自属性ダメージ（倍率4.0／1回の上限30万）"}
+    ],
+    yellow: [
+        {at: 1, text: "味方全体に攻撃・防御UP（各10%／4T／累積可、譜面の枚数分付与）"},
+        {at: 2, text: "味方全体のバーストゲージUP（譜面1枚につき10）"},
+        {at: 3, text: "味方全体に通常攻撃・アビリティ・バースト性能UP（各威力・上限10%／6T／累積可、枚数分付与）"},
+        {at: 4, text: "味方全体に通常攻撃ダメージ＋5万／アビ＋4万／バースト＋25万（4T／累積可、枚数分付与）"},
+        {at: 5, text: "味方全体に特殊攻撃UP（50%／3T／消去不可）"}
+    ],
+    green: [
+        {at: 1, text: "味方全体のHP回復（譜面1枚につき上限1,600）"},
+        {at: 2, text: "味方全体の状態異常を2つ回復"},
+        {at: 3, text: "味方全体に被ダメージカット25%（3T）・防壁2,500"},
+        {at: 4, text: "味方全体に被ダメージ－1,000（3T）・状態異常吸収2回・防御UP100%（3T）"},
+        {at: 5, text: "味方全体にバーストヒール上限800・トランスドレイン上限150・サスティン上限300（各4T）、キュアボトル1個生成"}
+    ],
+    blue: [
+        {at: 1, text: "敵全体に攻撃DOWN（10%／6T／累積可、譜面の枚数分付与）"},
+        {at: 2, text: "敵全体に防御DOWN（10%／6T／累積可、譜面の枚数分付与）"},
+        {at: 3, text: "敵全体に与ダメージDOWN（30%／4T）"},
+        {at: 4, text: "敵全体に魔力封印（2T）"},
+        {at: 5, text: "敵全体に通常攻撃耐性・バースト耐性DOWN（各20%／3T）"}
+    ]
+};
+
+function buildScoreTooltip(color, count) {
+    const tooltip = document.createElement("div");
+    tooltip.className = "score-tooltip";
+    tooltip.id = `score-tooltip-${color}`;
+    tooltip.setAttribute("role", "tooltip");
+    const heading = document.createElement("div");
+    heading.className = "score-tooltip-title";
+    heading.textContent = `${SCORE_NAMES[color]}譜面 ${count}枚の効果`;
+    tooltip.append(heading);
+    const summary = document.createElement("p");
+    summary.className = "score-tooltip-summary";
+    summary.textContent = count ? "チェック付きの効果が現在発動します。" : "このターンはまだ譜面を獲得していません。";
+    tooltip.append(summary);
+    const list = document.createElement("ul");
+    list.className = "score-effect-list";
+    for (const effect of SCORE_EFFECTS[color]) {
+        const li = document.createElement("li");
+        li.className = `score-effect ${count >= effect.at ? "score-effect-active" : "score-effect-locked"}`;
+        const level = document.createElement("span");
+        level.className = "score-effect-level";
+        level.textContent = `${effect.at}枚～`;
+        const detail = document.createElement("span");
+        detail.textContent = effect.text;
+        li.append(level, detail);
+        list.append(li);
+    }
+    tooltip.append(list);
+    if (color === "red" && count) {
+        const amount = document.createElement("p");
+        amount.className = "score-tooltip-detail";
+        amount.textContent = `現在は合計${count * 6}回のダメージ。`;
+        tooltip.append(amount);
+    }
+    if (color === "green" && count) {
+        const amount = document.createElement("p");
+        amount.className = "score-tooltip-detail";
+        amount.textContent = `現在のHP回復上限：${(1600 * count).toLocaleString("ja-JP")}。`;
+        tooltip.append(amount);
+    }
+    if (color === "yellow" && count >= 2) {
+        const amount = document.createElement("p");
+        amount.className = "score-tooltip-detail";
+        amount.textContent = `現在のバーストゲージ増加量：${count * 10}。`;
+        tooltip.append(amount);
+    }
+    const note = document.createElement("p");
+    note.className = "score-tooltip-note";
+    note.textContent = "ベートーヴェン2アビは同系統の効果を即時発動。3アビは自身以外の味方の同色アビCTを譜面数分短縮。専用英霊武器の強化効果は反映していません。";
+    tooltip.append(note);
+    return tooltip;
+}
+
+function toggleScoreTooltip(event, color) {
+    event.stopPropagation();
+    const item = event.currentTarget;
+    const wasOpen = item.classList.contains("score-tooltip-open");
+    document.querySelectorAll(".score-count-item.score-tooltip-open").forEach(el => {
+        el.classList.remove("score-tooltip-open");
+        el.setAttribute("aria-expanded", "false");
+    });
+    if (!wasOpen) {
+        item.classList.add("score-tooltip-open");
+        item.setAttribute("aria-expanded", "true");
+    }
+}
+
+document.addEventListener("click", event => {
+    if (!event.target.closest(".score-count-item")) {
+        document.querySelectorAll(".score-count-item.score-tooltip-open").forEach(el => {
+            el.classList.remove("score-tooltip-open");
+            el.setAttribute("aria-expanded", "false");
+        });
+    }
+});
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape") document.querySelectorAll(".score-count-item.score-tooltip-open").forEach(el => {
+        el.classList.remove("score-tooltip-open");
+        el.setAttribute("aria-expanded", "false");
+    });
+});
+
+function setMode(mode, options = {}) {
+    if (mode !== "normal" && mode !== "beethoven") return;
+    if (mode !== toolMode) {
+        const hero = document.getElementById("hero");
+        if (mode === "beethoven") {
+            if (!options.keepHero) normalHeroName = hero.value;
+            hero.value = "ベートーヴェン";
+        } else {
+            hero.value = normalHeroName;
+        }
+        toolMode = mode;
+    }
+    document.body.classList.toggle("beethoven-mode", toolMode === "beethoven");
+    document.getElementById("beethoven-panel").hidden = toolMode !== "beethoven";
+    document.getElementById("tab-normal").setAttribute("aria-selected", toolMode === "normal" ? "true" : "false");
+    document.getElementById("tab-beethoven").setAttribute("aria-selected", toolMode === "beethoven" ? "true" : "false");
+    updateBeethovenFixedButtons();
+    updateEditorFixedColor();
+    updateLog();
+}
+
+function isBeethovenFirstAbility(move) {
+    // 旧版JSONには beethovenTrigger が存在せず、英霊名が「弁当」等の略称の場合もある。
+    // 専用モードでの解析時は表示テキストではなく英霊枠とアビ番号で判定する。
+    // analyzeScoreTurn はベートーヴェン専用モードでしか呼ばれない。
+    return move.type === "ability" && (
+        (move.characterId === "hero" && Number(move.abilityNumber) === 1) ||
+        (move.beethovenTrigger === true && Number(move.abilityNumber) === 1) ||
+        /^ベートーヴェン\s*1アビ/.test(String(move.text || ""))
+    );
+}
+
+// ベートーヴェン自身のアビ（1～4アビ）は旋律を発生させない。
+// 旧JSONのようにcharacterIdがない行動も、表示名から判定する。
+function isBeethovenSelfAbility(move) {
+    return move.type === "ability" && (
+        move.characterId === "hero" ||
+        /^ベートーヴェン\s*[1-4]アビ/.test(String(move.text || ""))
+    );
+}
+
+// ベートーヴェン1アビの組み合わせ別追加効果。色は順不同。
+// 無効な3色でも1アビの追加効果は発動するが、譜面は増えない。
+const SCORE_COMBINATIONS = {
+    "red,red,red":       {color: "red",    effect: "敵ランダムに5回自属性ダメージ（減衰40万）"},
+    "yellow,yellow,yellow": {color: "yellow", effect: "味方全体の急所攻撃確率UP（累積）"},
+    "blue,blue,blue":    {color: "blue",   effect: "敵全体にランダムな状態異常"},
+    "green,green,green": {color: "green",  effect: "味方全体にリジェネ・被回復上限UP"},
+    "blue,green,yellow": {color: "red",    effect: "敵全体に2回自属性ダメージ（減衰200万）"},
+    "blue,green,red":    {color: "yellow", effect: "味方全体に会心・旺盛"},
+    "green,red,yellow":  {color: "blue",   effect: "敵全体の攻撃・防御DOWN（専用・必中・累積）"},
+    "blue,red,yellow":   {color: "green",  effect: "味方全体のHP回復"}
+};
+const NO_SCORE_EFFECT = "味方全体の異常耐性UP（累積可）";
+
+function resolveScoreOutcome(three) {
+    const key = three.slice().sort().join(",");
+    return SCORE_COMBINATIONS[key] || {color: null, effect: NO_SCORE_EFFECT};
+}
+
+function resolveScoreColor(three) {
+    return three.length === 3 ? resolveScoreOutcome(three).color : null;
+}
+
+// 旋律は3つまで。満杯になった後の色付きアビは新しい旋律として保持しない。
+// ベートーヴェン1アビの入力で現在保持する旋律を消費し、次の旋律の記録を始める。
+function analyzeScoreTurn(actions) {
+    const groupsByStart = {};
+    const groupsByEnd = {};
+    const linkedRows = {};
+    const warnings = {};
+    const gained = {red: 0, yellow: 0, green: 0, blue: 0};
+    const groups = [];
+    let pending = [];
+    let discardedSinceTrigger = 0;
+    let discardedTotal = 0;
+
+    actions.forEach((move, index) => {
+        if (isBeethovenFirstAbility(move)) {
+            const colors = pending.map(item => item.color);
+            const insufficient = pending.length < 3;
+            const outcome = insufficient
+                ? {color: null, effect: "旋律不足のため追加効果なし"}
+                : resolveScoreOutcome(colors);
+            const color = outcome.color;
+            const wasFull = color && gained[color] >= 5;
+            const obtained = Boolean(color && !wasFull);
+            if (obtained) gained[color]++;
+            const resultName = insufficient
+                ? "無効・譜面なし"
+                : color
+                    ? `${SCORE_NAMES[color]}の譜面 ${obtained ? "+1" : "上限5枚（増加なし）"}`
+                    : "譜面なし";
+            const shortfall = pending.length < 3 ? `（旋律${pending.length}/3）` : "";
+            const resultText = `${resultName}${shortfall} ／ ${outcome.effect}`;
+            const memberIndexes = [...pending.map(item => item.index), index];
+            const group = {color: color || "none", start: memberIndexes[0], end: index,
+                memberIndexes, resultText, obtained, effect: outcome.effect,
+                combination: colors.map(c => SCORE_NAMES[c]).join("・") || "旋律なし"};
+            groups.push(group);
+            // 使われた旋律と1アビが隣接していれば一つの色枠で囲む。
+            // 間に無効な行動が入る場合は、その行動を囲まず、採用された行だけ枠を付ける。
+            if (memberIndexes.every((n, i) => i === 0 || n === memberIndexes[i - 1] + 1)) {
+                groupsByStart[group.start] = group;
+                groupsByEnd[group.end] = group;
+            } else {
+                memberIndexes.forEach(n => { linkedRows[n] = group; });
+            }
+            if (discardedSinceTrigger) {
+                warnings[index] = `MAXCOUNTで破棄 ${discardedSinceTrigger}回`;
+            }
+            pending = [];
+            discardedSinceTrigger = 0;
+        } else if (isBeethovenSelfAbility(move)) {
+            // ボタンの表示色に関係なく、本人の2～4アビは旋律を獲得しない。
+            // 旋律が3/3でも、本人のアビはMAXCOUNT破棄として数えない。
+            warnings[index] = "旋律獲得なし（ベートーヴェン自身のアビ）";
+        } else if (move.type === "ability" && SCORE_COLORS.includes(move.color)) {
+            if (pending.length < 3) {
+                pending.push({index, color: move.color});
+            } else {
+                warnings[index] = "MAXCOUNT：旋律3/3のため破棄";
+                discardedSinceTrigger++;
+                discardedTotal++;
+            }
+        } else if (move.type === "ability" && move.color === "other") {
+            warnings[index] = "旋律対象外";
+        }
+    });
+    return {groupsByStart, groupsByEnd, linkedRows, warnings, gained,
+        pending, discardedSinceTrigger, discardedTotal, groups};
+}
+
+function updateScorePanel(totals, pending, activeTurn, discardedSinceTrigger = 0) {
+    const label = document.getElementById("score-turn-label");
+    if (label) label.textContent = `ターン${activeTurn}`;
+    for (const color of SCORE_COLORS) {
+        const count = Math.min(5, totals[color] || 0);
+        document.getElementById(`score-${color}`).textContent = String(count);
+        const item = document.querySelector(`.score-count-item[data-score-color="${color}"]`);
+        const wasOpen = item.classList.contains("score-tooltip-open");
+        item.querySelector(".score-tooltip")?.remove();
+        item.append(buildScoreTooltip(color, count));
+        item.setAttribute("aria-label", `${SCORE_NAMES[color]}譜面${count}枚。効果を表示`);
+        item.setAttribute("aria-expanded", String(wasOpen));
+    }
+    const pendingString = pending.length
+        ? pending.map(item => SCORE_NAMES[item.color]).join("・") + `（${pending.length}/3${pending.length === 3 ? "・MAXCOUNT" : ""}）`
+        : "なし";
+    const discardedNote = discardedSinceTrigger ? ` ／ 破棄${discardedSinceTrigger}回` : "";
+    document.getElementById("score-pending").textContent =
+        `ターン${activeTurn}の未変換旋律：${pendingString}${discardedNote}`;
+}
+
+function loadScoreDemo() {
+    if (moves.length && !confirm("現在の行動履歴をサンプルに置き換えます。よろしいですか？")) return;
+    if (toolMode !== "beethoven") setMode("beethoven");
+    document.getElementById("char1").value = "アルゴス";
+    document.getElementById("char2").value = "神姫2";
+    document.getElementById("char3").value = "神姫3";
+    document.getElementById("char4").value = "神姫4";
+    const definitions = [
+        [1, "char1", 1, "red"], [1, "char1", 2, "red"], [1, "char1", 3, "red"], [1, "hero", 1, "yellow"],
+        [2, "char1", 1, "yellow"], [2, "char2", 2, "green"], [2, "char3", 3, "blue"], [2, "hero", 1, "yellow"],
+        [3, "char1", 1, "green"], [3, "char2", 2, "green"], [3, "char3", 3, "green"],
+        [3, "char1", 4, "yellow"], [3, "char2", 4, "red"], [3, "hero", 1, "yellow"]
+    ];
+    moves = [];
+    for (let turn = 1; turn <= 3; turn++) {
+        for (const [t, characterId, abilityNumber, color] of definitions) {
+            if (t !== turn) continue;
+            const info = getAbilityInfo(characterId, abilityNumber);
+            moves.push({ id: ++nextId + Date.now(), turn, type:"ability", ...info,
+                color, memo: "", beethovenTrigger: characterId === "hero" && abilityNumber === 1 });
+        }
+        if (turn < 3) moves.push({id: ++nextId + Date.now(), turn, type:"attack", text:"バーストOFF攻撃", color:"", memo:""});
+    }
+    editingTurn = null;
+    currentTurn = 3;
+    updateLog();
+    scrollToActiveTurn();
+}
+
+
 function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, ch => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -32,7 +377,7 @@ function updateCounter() {
     const actions = moves.filter(move => Number(move.turn) === turn && move.type === "ability");
     const counts = { blue: 0, red: 0, yellow: 0, green: 0, other: 0 };
     actions.forEach(move => {
-        const color = move.color || "other";
+        const color = effectiveMoveColor(move) || "other";
         counts[color in counts ? color : "other"]++;
     });
     document.getElementById("counter-turn").textContent = `ターン${turn}${editingTurn !== null ? "（編集中）" : ""}`;
@@ -50,9 +395,13 @@ function openAbilityEditor(mode, id, turn) {
     document.getElementById("editor-title").textContent = mode === "edit" ? "アビリティを修正" : "アビリティを挿入";
     document.getElementById("editor-character").value = move?.characterId || "hero";
     document.getElementById("editor-number").value = String(move?.abilityNumber || 1);
-    document.getElementById("editor-color").value = move?.color || "";
+    document.getElementById("editor-color").value = move ? effectiveMoveColor(move) : "";
+    updateEditorFixedColor();
     dialog.showModal();
 }
+
+document.getElementById('editor-character').addEventListener('change', updateEditorFixedColor);
+document.getElementById('editor-number').addEventListener('change', updateEditorFixedColor);
 
 document.getElementById("ability-editor-form").addEventListener("submit", event => {
     event.preventDefault();
@@ -60,18 +409,21 @@ document.getElementById("ability-editor-form").addEventListener("submit", event 
     const { mode, id, turn } = editorAction;
     const characterId = document.getElementById("editor-character").value;
     const number = Number(document.getElementById("editor-number").value);
-    const color = document.getElementById("editor-color").value;
+    const color = effectiveAbilityColor(characterId, number, document.getElementById("editor-color").value);
     const info = getAbilityInfo(characterId, number);
     const current = moves.findIndex(move => move.id === id);
     if (mode === "edit" && current >= 0) {
-        Object.assign(moves[current], info, {color});
+        Object.assign(moves[current], info, {color,
+            beethovenTrigger: toolMode === "beethoven" && characterId === "hero" && number === 1});
     } else if (mode === "insert" && current >= 0) {
         moves.splice(current, 0, { id: Date.now() + Math.random(), turn,
-            type: "ability", ...info, color, memo: "" });
+            type: "ability", ...info, color, memo: "",
+            beethovenTrigger: toolMode === "beethoven" && characterId === "hero" && number === 1 });
     } else if (mode === "append") {
         const lastIndex = moves.map(move => Number(move.turn)).lastIndexOf(turn);
         moves.splice(lastIndex + 1, 0, { id: Date.now() + Math.random(), turn,
-            type: "ability", ...info, color, memo: "" });
+            type: "ability", ...info, color, memo: "",
+            beethovenTrigger: toolMode === "beethoven" && characterId === "hero" && number === 1 });
     }
     editorAction = null;
     document.getElementById("ability-editor").close();
@@ -126,7 +478,8 @@ function addAbility(button, id, number) {
     const info = getAbilityInfo(id, number);
     const targetTurn = editingTurn ?? currentTurn;
     moves.push({ id: Date.now() + Math.random(), turn: targetTurn,
-        type: "ability", ...info, color: button.dataset.color || "", memo: "" });
+        type: "ability", ...info, color: effectiveAbilityColor(id, number, button.dataset.color), memo: "",
+        beethovenTrigger: toolMode === "beethoven" && id === "hero" && Number(number) === 1 });
     updateLog();
     scrollToActionWhenAdded();
 
@@ -215,6 +568,10 @@ function updateLog() {
 
     // アビリティ累計回数
     let abilityCount = {};
+    const activeTurnScore = {red: 0, yellow: 0, green: 0, blue: 0};
+    const activeTurn = (editingTurn ?? currentTurn);
+    let activeTurnPending = [];
+    let activeTurnDiscarded = 0;
 
     // ターンごとにまとめる
     let turnMap = {};
@@ -244,8 +601,16 @@ function updateLog() {
          other: 0
          };
 
+        const scoreAnalysis = toolMode === "beethoven" ? analyzeScoreTurn(turnMap[turn]) : null;
+        if (scoreAnalysis) {
+            if (Number(turn) === activeTurn) {
+                for (const color of SCORE_COLORS) activeTurnScore[color] = Math.min(5, scoreAnalysis.gained[color]);
+                activeTurnPending = scoreAnalysis.pending;
+                activeTurnDiscarded = scoreAnalysis.discardedSinceTrigger;
+            }
+        }
         // まずこのターンのHTMLを作る
-        let turnHtml = turnMap[turn].map(move => {
+        let turnHtml = turnMap[turn].map((move, moveIndex) => {
 
             let text = move.text;
 
@@ -254,8 +619,9 @@ function updateLog() {
 
                 turnAbilityCount++;
 
-                if (colorCount[move.color] !== undefined) {
-                 colorCount[move.color]++;
+                const moveColor = effectiveMoveColor(move);
+                if (colorCount[moveColor] !== undefined) {
+                 colorCount[moveColor]++;
                  }
 
                 if (!abilityCount[text]) {
@@ -274,9 +640,24 @@ function updateLog() {
                 ? `<span class="turn-ability-order">${turnAbilityCount}回目</span>`
                 : "";
             const memoText = escapeHtml(move.memo || "");
+            const startGroup = scoreAnalysis?.groupsByStart[moveIndex];
+            const endGroup = scoreAnalysis?.groupsByEnd[moveIndex];
+            const linkedGroup = scoreAnalysis?.linkedRows[moveIndex];
+            const scoreStart = startGroup
+                ? `<div class="score-frame" data-score="${startGroup.color}" title="${escapeHtml(startGroup.combination)}">` : "";
+            const resultGroup = endGroup || (linkedGroup?.end === moveIndex ? linkedGroup : null);
+            const scoreEnd = endGroup
+                ? `<div class="score-gained">${escapeHtml(endGroup.resultText)}</div></div>` : "";
+            const linkedResult = !endGroup && resultGroup
+                ? `<div class="score-gained score-gained-separate" data-score="${resultGroup.color}">${escapeHtml(resultGroup.resultText)}</div>` : "";
+            const warning = scoreAnalysis?.warnings[moveIndex]
+                ? `<span class="score-warning">${escapeHtml(scoreAnalysis.warnings[moveIndex])}</span>` : "";
+            const linkedClass = linkedGroup ? ` score-linked score-linked-${linkedGroup.color}` : "";
+            const displayColor = effectiveMoveColor(move);
                   return `
+                    ${scoreStart}
                     <div
-    class="move ${move.color}"
+    class="move ${displayColor}${linkedClass}"
     draggable="true"
     data-id="${move.id}"
     ondragstart="dragStart(${move.id})"
@@ -287,7 +668,7 @@ function updateLog() {
 
                       <span class="drag-handle">☰</span>
 
-                         <span class="move-text">${text}${turnAbilityOrder}</span>
+                         <span class="move-text">${text}${turnAbilityOrder}${warning}</span>
 
                          <button class="edit-action" onclick="openAbilityEditor('insert', ${move.id})" title="この前にアビを挿入">＋</button>
                          ${move.type === 'ability' ? `<button class="edit-action" onclick="openAbilityEditor('edit', ${move.id})" title="アビを修正">編集</button>` : ''}
@@ -296,9 +677,27 @@ function updateLog() {
 
                           ${move.memo ? `<div class="memo">${memoText}</div>` : ""}
                  </div>
+                    ${scoreEnd}${linkedResult}
                  `;
 
         }).join("");
+
+        // ベートーヴェン専用：各ターン終了時点の譜面枚数を履歴の見出しに表示。
+        // 既存の MAXCOUNT・本人アビ除外・色組み合わせ判定と共通の解析結果を使用する。
+        const turnScoreSummary = scoreAnalysis ? `
+            <div class="turn-score-summary" aria-label="ターン${turn}終了時点の譜面獲得数">
+                <div class="turn-score-heading">譜面獲得数 <small>（このターン）</small></div>
+                <div class="turn-score-counts">
+                    ${SCORE_COLORS.map(color => {
+                        const scoreCount = Math.min(5, scoreAnalysis.gained[color] || 0);
+                        return `<span class="turn-score-count turn-score-${color}"
+                            title="ターン${turn}：${SCORE_NAMES[color]}譜面 ${scoreCount}枚"
+                            aria-label="${SCORE_NAMES[color]}譜面${scoreCount}枚">
+                            <span>${SCORE_NAMES[color]}</span><strong>${scoreCount}</strong>
+                        </span>`;
+                    }).join("")}
+                </div>
+            </div>` : "";
 
         // HTMLが完成した後に表示
         log.innerHTML += `
@@ -316,6 +715,8 @@ function updateLog() {
             ⚫${colorCount.other}
 
         </h3>
+
+        ${turnScoreSummary}
 
         <div class="turn-actions">
             <button class="turn-edit-button"
@@ -335,7 +736,7 @@ function updateLog() {
 `;
 
     }
-
+    if (toolMode === "beethoven") updateScorePanel(activeTurnScore, activeTurnPending, activeTurn, activeTurnDiscarded);
 }
 
 function undo() {
@@ -382,6 +783,8 @@ const colors = [
 
 function changeColor(button) {
 
+    // ベートーヴェン1～3アビは右クリック・長押しでも色を変えられない。
+    if (isFixedBeethovenButton(button)) return;
     let index = colors.indexOf(button.dataset.color);
 
     if (index === -1) index = 0;
@@ -428,6 +831,8 @@ function saveData() {
      const data = {
      currentTurn: currentTurn,
      moves: moves,
+     toolMode: toolMode,
+     normalHeroName: normalHeroName,
      hero: document.getElementById("hero").value,
      char1: document.getElementById("char1").value,
      char2: document.getElementById("char2").value,
@@ -463,6 +868,62 @@ function saveData() {
 
 }
 
+// 表計算ソフトで開けるUTF-8（BOM付き）CSVを保存する。1行=1行動。
+// JSONは引き続き再編集用の保存形式として残す。
+function exportCsv() {
+    const headers = ["ターン", "ターン内順番", "ターン内アビ回数", "種類", "キャラクター", "アビ番号", "行動内容", "色", "アビ通算回数", "メモ", "ベートーヴェン譜面判定", "備考"];
+    const typeLabels = {ability: "アビリティ", summon: "召喚", attack: "攻撃"};
+    const colorLabels = {red: "赤", yellow: "黄", green: "緑", blue: "青", other: "その他"};
+    const rows = [headers];
+    const abilityTotals = new Map();
+    const turnList = [...new Set(moves.map(move => Number(move.turn)))].sort((a, b) => a - b);
+    const party = {hero: document.getElementById("hero").value,
+        char1: document.getElementById("char1").value,
+        char2: document.getElementById("char2").value,
+        char3: document.getElementById("char3").value,
+        char4: document.getElementById("char4").value};
+
+    for (const turn of turnList) {
+        const actions = moves.filter(move => Number(move.turn) === turn);
+        const analysis = toolMode === "beethoven" ? analyzeScoreTurn(actions) : null;
+        let turnAbilityNo = 0;
+        actions.forEach((move, index) => {
+            const isAbility = move.type === "ability";
+            if (isAbility) turnAbilityNo++;
+            const key = (move.characterId || "") + "|" + (move.abilityNumber || "") + "|" + (move.text || "");
+            if (isAbility) abilityTotals.set(key, (abilityTotals.get(key) || 0) + 1);
+            const group = analysis?.groupsByEnd[index] ||
+                (analysis?.linkedRows[index]?.end === index ? analysis.linkedRows[index] : null);
+            const note = analysis?.warnings[index] || "";
+            rows.push([
+                turn, index + 1, isAbility ? turnAbilityNo : "",
+                typeLabels[move.type] || move.type || "",
+                isAbility ? (party[move.characterId] || "") : "",
+                isAbility ? move.abilityNumber || "" : "",
+                move.text || "", isAbility ? colorLabels[effectiveMoveColor(move)] || "" : "",
+                isAbility ? abilityTotals.get(key) : "", move.memo || "",
+                group ? group.resultText : "", note
+            ]);
+        });
+    }
+    function safeCsvCell(value) {
+        let text = String(value ?? "");
+        // Excel等でセルの式として実行されないよう、先頭が特殊記号なら無害化する。
+        if (/^[\s]*[=+@-]/.test(text)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
+    }
+    const payload = "\uFEFF" + rows.map(row => row.map(safeCsvCell).join(",")).join("\r\n");
+    const blob = new Blob([payload], {type: "text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "神姫ムーブ_行動表.csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 function loadData(event) {
 
     const file = event.target.files[0];
@@ -473,17 +934,30 @@ function loadData(event) {
 
     reader.onload = function(e) {
 
-        const data = JSON.parse(e.target.result);
+        let data;
+        try {
+            data = JSON.parse(e.target.result);
+            if (!data || !Array.isArray(data.moves)) throw new Error("moves がありません");
+        } catch (error) {
+            alert(`JSONを読み込めませんでした：${error.message}`);
+            return;
+        }
 
-        moves = Array.isArray(data.moves) ? data.moves : [];
+        // モード情報のない旧JSONは、選択中のタブで読み込む。
+        // 「通常」を選んだ状態なら通常モード、「ベートーヴェン」なら専用モードで再解析する。
+        const targetMode = data.toolMode === "beethoven" || data.toolMode === "normal"
+            ? data.toolMode : toolMode;
+        moves = data.moves;
         editingTurn = null;
         syncCurrentTurn();
-
-        document.getElementById("hero").value = data.hero;
-        document.getElementById("char1").value = data.char1;
-        document.getElementById("char2").value = data.char2;
-        document.getElementById("char3").value = data.char3;
-        document.getElementById("char4").value = data.char4;
+        const importedHero = String(data.hero || "");
+        normalHeroName = String(data.normalHeroName || importedHero);
+        document.getElementById("hero").value = targetMode === "beethoven" ? "ベートーヴェン" : importedHero;
+        for (const id of ["char1", "char2", "char3", "char4"]) {
+            document.getElementById(id).value = String(data[id] || "");
+        }
+        toolMode = "normal";
+        setMode(targetMode, {keepHero: true});
 
 const buttons = document.querySelectorAll(".buttons button");
 
@@ -506,6 +980,7 @@ buttons.forEach((button, index) => {
     }
 
 });
+        updateBeethovenFixedButtons();
         updateLog();
 
     };
@@ -593,6 +1068,7 @@ function dragLeave(event) {
     event.currentTarget.classList.remove("drag-over");
 
 }
+updateBeethovenFixedButtons();
 updateLog();
 updateBackToTopVisibility();
 
