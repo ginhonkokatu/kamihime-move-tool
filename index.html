@@ -7,7 +7,7 @@
     <meta name="description" content="神姫PROJECTのムーブ表・行動チャートをブラウザで作成できる無料の非公式ファンツール。アビリティの使用順序やターン管理、保存・読込に対応。">
 
     <!-- CSSの旧版キャッシュを避け、履歴の1行表示をHTMLでも保証する -->
-    <link rel="stylesheet" href="style.css?v=beethoven-turnscore-labels-20270103">
+    <link rel="stylesheet" href="style.css?v=hero-select-release-20270103">
     <style>
         /* 行動表は必要な横幅でカードを並べ、全体を横スクロールさせる */
         #log-container { max-width: 100%; overflow-x: auto; }
@@ -58,7 +58,6 @@
 <header class="app-header">
     <h1>神姫ムーブ作成ツール</h1>
     <span class="app-subtitle">行動チャートを作りながら確認できます</span>
-    <span class="test-indicator">ローカル試作版・未公開</span>
 </header>
 
 <nav class="mode-tabs" role="tablist" aria-label="モード切り替え">
@@ -91,7 +90,25 @@
 
 <div class="character">
     <h2>英霊</h2>
-    <input type="text" id="hero" placeholder="英霊名">
+    <div id="hero-choice" class="hero-choice">
+        <label for="hero-preset-select" class="hero-choice-label">英霊を選択</label>
+        <select id="hero-preset-select" aria-label="英霊を選択">
+            <option value="">選択してください</option>
+            <optgroup label="S2英霊">
+                <option value="弁慶">弁慶</option>
+                <option value="アルハザード">アルハザード</option>
+            </optgroup>
+            <optgroup label="S3英霊">
+                <option value="項羽">項羽</option>
+                <option value="ナポレオン">ナポレオン</option>
+                <option value="クレオパトラ">クレオパトラ</option>
+                <option value="レオニダス">レオニダス</option>
+            </optgroup>
+            <option value="__other__">その他（自由入力）</option>
+        </select>
+    </div>
+    <input type="text" id="hero" placeholder="英霊名を入力" hidden>
+    <div id="beethoven-hero-caption" class="beethoven-hero-caption" hidden>ベートーヴェン（専用モード）</div>
 
 <div class="buttons">
      <button
@@ -288,14 +305,15 @@
 <details id="usage-help">
     <summary>使い方・操作方法</summary>
     <div class="help-content">
-        <p>① 英霊・神姫の名前を入力し、アビリティボタンを押すと行動が追加されます。幻獣召喚も入力できます。</p>
-        <p>② アビリティの色変更：PCではボタンを右クリック、スマホでは長押しします。</p>
+        <p>① 英霊はS2・S3から選択すると1～3アビの色が自動設定されます。選択肢にない英霊は「その他（自由入力）」を選択してください。神姫は名前を入力します。幻獣召喚も入力できます。</p>
+        <p>② アビリティの色変更：PCでは右クリック、スマホでは長押しします。選択済みのS2・S3英霊の1～3アビは固定色のため変更できません。4アビは変更できます。</p>
         <p>③ 攻撃ボタンを押すと次のターンへ進みます。各ターンのアビ使用回数は自動計算されます。</p>
         <p>④ 各行動の「＋」で直前にアビリティを挿入、「編集」で内容を修正できます。☰ をドラッグすると同じターン内で並び替えできます。</p>
         <p>⑤ 入力を途中からやり直すときは、該当ターンの「ここから作り直す」を押します。そのターン以降の行動が削除され、指定したターンから再開できます。</p>
         <p>⑥ 📝でメモ、×で削除。JSON保存・読込でムーブを編集可能な状態で保存・復元できます。CSV出力は表計算ソフトで閲覧・共有するための書き出し専用です。</p>
         <p>⑥補足：旧JSONにはモード情報がありません。通常モードで読み込めば通常モード、ベートーヴェン専用タブで読み込めば専用モードで再解析します。どちらも元のJSONファイル自体は変更しません。</p>
         <p>⑦ PCでは左に操作パネル、右に行動履歴が表示されます。履歴のみ縦横にスクロールでき、「最新の行動へ」で入力位置に戻れます。スマホでは従来の縦表示です。</p>
+        <p>⑦補足：「⚙ 発動サイクル・召喚効果設定」では、アビリティの2・3・5回周期と、召喚に応じて発生する追加効果を設定できます。履歴に段階・追加効果が表示され、設定はJSONに保存されます。</p>
         <p>⑧ ベートーヴェン専用タブでは、色付きアビで旋律を最大3つ保持します。4つ目以降はMAXCOUNTで破棄され、直近3つに入れ替わりません。英霊1アビを押すと保持中の3色で譜面と追加効果を判定し、旋律を消費します。</p><p>⑨ 成立しない組み合わせは味方全体の異常耐性UP（累積可）・譜面なしとなります。枠は材料と英霊1アビに付き、MAXCOUNTで破棄した行は枠に含めません。</p>
         <p>※ 譜面カウンターは現在ターンのみ集計し、各色5枚が上限です。譜面カウンターの効果表示は通常性能の参考値で、専用英霊武器の強化分は含みません。召喚や無色の行動は材料の計算対象外です。</p>
         <p>※ 神姫PROJECTの非公式ファンツールです。β版のため、不具合やご要望があればお知らせください。</p>
@@ -309,6 +327,7 @@
     <button onclick="attack(false)">バーストOFF<br>攻撃</button>
     <button onclick="undo()">1つ戻る</button>
     <button onclick="resetLog()">履歴全消去</button>
+    <button type="button" class="ability-effect-config-open" onclick="openAbilityEffectDialog()">⚙ 発動サイクル・召喚効果設定</button>
     <button onclick="saveData()">💾 JSON保存</button>
     <button onclick="document.getElementById('fileInput').click()">📂 JSON読込</button>
     <button onclick="exportCsv()" title="行動表をCSV形式で書き出す">📄 CSV出力</button>
@@ -386,9 +405,59 @@
     </form>
 </dialog>
 
+<dialog id="ability-effect-dialog" aria-labelledby="ability-effect-title">
+  <form id="ability-effect-form">
+    <div class="ability-effect-head">
+      <h3 id="ability-effect-title">発動サイクル・召喚効果設定</h3>
+      <button type="button" class="ability-effect-close" onclick="closeAbilityEffectDialog()" aria-label="閉じる">×</button>
+    </div>
+    <p class="ability-effect-help">アビリティは同じキャラの同じ番号の通算使用回数で進行します。召喚条件は別カウンターで管理します。</p>
+    <fieldset class="ability-effect-section">
+      <legend>アビリティの発動サイクル</legend>
+      <div class="ability-effect-targets">
+        <label>キャラクター <select id="ability-effect-character">
+          <option value="hero">英霊</option><option value="char1">神姫1</option><option value="char2">神姫2</option><option value="char3">神姫3</option><option value="char4">神姫4</option>
+        </select></label>
+        <label>アビリティ <select id="ability-effect-number">
+          <option value="1">1アビ</option><option value="2">2アビ</option><option value="3">3アビ</option><option value="4">4アビ</option>
+        </select></label>
+      </div>
+      <div class="ability-effect-radios" role="radiogroup" aria-label="発動サイクル">
+        <label><input type="radio" name="ability-effect-mode" value="normal" checked> 通常</label>
+        <label><input type="radio" name="ability-effect-mode" value="2"> 2回周期（奇数・偶数）</label>
+        <label><input type="radio" name="ability-effect-mode" value="3"> 3回周期</label>
+        <label><input type="radio" name="ability-effect-mode" value="5"> 5回周期</label>
+      </div>
+      <div id="ability-effect-fields" hidden></div>
+      <div id="ability-effect-preview" class="ability-effect-preview" aria-live="polite"></div>
+      <button type="button" class="ability-effect-save" onclick="saveCycleEffectSetting()">このアビの設定を保存</button>
+    </fieldset>
+    <fieldset class="ability-effect-section">
+      <legend>幻獣召喚時の追加効果</legend>
+      <label>追加効果が発生するキャラ <select id="summon-effect-character">
+        <option value="hero">英霊</option><option value="char1">神姫1</option><option value="char2">神姫2</option><option value="char3">神姫3</option><option value="char4">神姫4</option>
+      </select></label>
+      <div class="ability-effect-radios" role="radiogroup" aria-label="召喚効果の条件">
+        <label><input type="radio" name="summon-effect-mode" value="none" checked> 設定なし</label>
+        <label><input type="radio" name="summon-effect-mode" value="every"> 幻獣を召喚するたび</label>
+        <label><input type="radio" name="summon-effect-mode" value="interval"> 指定した回数ごと</label>
+        <label><input type="radio" name="summon-effect-mode" value="specific"> 特定の幻獣を召喚したとき</label>
+      </div>
+      <div id="summon-effect-fields" hidden>
+        <label id="summon-interval-wrap" hidden>何回ごと <input id="summon-effect-interval" type="number" min="1" max="99" value="3" /></label>
+        <label id="summon-specific-wrap" hidden>対象の幻獣名 <input id="summon-effect-name" type="text" maxlength="100" placeholder="例：カイザー" /></label>
+        <label>追加効果（自由記入） <input id="summon-effect-text" type="text" maxlength="180" placeholder="例：味方全体のバーストゲージUP" /></label>
+      </div>
+      <p class="ability-effect-help">対象の幻獣名は「召喚」を除いた名前を指定します。指定回数ごとの判定はチャート全体の累計召喚回数を基準にします。</p>
+      <button type="button" class="ability-effect-save" onclick="saveSummonEffectSetting()">このキャラの召喚設定を保存</button>
+    </fieldset>
+    <div class="ability-effect-actions"><button type="button" onclick="closeAbilityEffectDialog()">閉じる</button></div>
+  </form>
+</dialog>
+
 <button id="back-to-top" type="button" onclick="scrollToPageTop()" aria-label="ページ先頭へ戻る" hidden>↑ 先頭へ</button>
 
-<script src="script.js?v=beethoven-turnscore-labels-20270103"></script>
+<script src="script.js?v=hero-select-release-20270103"></script>
 
 </body>
 </html>

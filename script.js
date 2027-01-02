@@ -18,6 +18,121 @@ let editorAction = null;
 // ローカル試作版：通常／ベートーヴェン表示の切替
 let toolMode = "normal";
 let normalHeroName = "";
+// 指定のS2/S3英霊は1～3アビの色が決まっている。
+// その他（自由入力）と旧JSONの未知英霊は色変更を従来どおり許可する。
+const HERO_PRESETS = Object.freeze({
+    "弁慶": ["red", "yellow", "yellow"],
+    "アルハザード": ["red", "yellow", "yellow"],
+    "項羽": ["yellow", "red", "yellow"],
+    "ナポレオン": ["yellow", "yellow", "red"],
+    "クレオパトラ": ["yellow", "blue", "green"],
+    "レオニダス": ["yellow", "red", "yellow"]
+});
+let customHeroButtonColors = null;
+let previousHeroSelection = "";
+function heroAbilityButtons() {
+    return Array.from(document.querySelectorAll('#left-column > .character:first-child .buttons button'));
+}
+function applyHeroButtonColors(list) {
+    heroAbilityButtons().forEach((button, index) => {
+        if (index >= 3 || index >= list.length) return;
+        const color = list[index] || "";
+        button.dataset.color = color;
+        button.classList.remove('blue','red','yellow','green','other');
+        if (color) button.classList.add(color);
+    });
+}
+function activeHeroPreset() {
+    if (toolMode !== 'normal') return null;
+    const selected = document.getElementById('hero-preset-select').value;
+    return Object.prototype.hasOwnProperty.call(HERO_PRESETS, selected) ? HERO_PRESETS[selected] : null;
+}
+function syncHeroFields() {
+    const selected = document.getElementById('hero-preset-select').value;
+    const hero = document.getElementById('hero');
+    const isBeethoven = toolMode === 'beethoven';
+    document.getElementById('hero-choice').hidden = isBeethoven;
+    document.getElementById('beethoven-hero-caption').hidden = !isBeethoven;
+    hero.hidden = isBeethoven || selected !== '__other__';
+    hero.readOnly = isBeethoven || selected !== '__other__';
+}
+// 名前からドロップダウンを復元。未知の名前・旧JSONの略称も保持する。
+function syncHeroSelectionFromName(name) {
+    const select = document.getElementById('hero-preset-select');
+    select.value = Object.prototype.hasOwnProperty.call(HERO_PRESETS, name)
+        ? name : (name ? '__other__' : '');
+    previousHeroSelection = select.value;
+    syncHeroFields();
+}
+function onHeroSelectionChange() {
+    if (toolMode !== 'normal') return;
+    const select = document.getElementById('hero-preset-select');
+    const name = select.value;
+    const hero = document.getElementById('hero');
+    if (!Object.prototype.hasOwnProperty.call(HERO_PRESETS, previousHeroSelection)) {
+        customHeroButtonColors = heroAbilityButtons().slice(0,3).map(button => button.dataset.color || '');
+    }
+    if (Object.prototype.hasOwnProperty.call(HERO_PRESETS, name)) {
+        hero.value = name;
+        applyHeroButtonColors(HERO_PRESETS[name]);
+    } else {
+        hero.value = '';
+        if (customHeroButtonColors) applyHeroButtonColors(customHeroButtonColors);
+    }
+    normalHeroName = hero.value;
+    previousHeroSelection = name;
+    syncHeroFields();
+    updateBeethovenFixedButtons();
+    updateEditorFixedColor();
+    updateLog();
+    if (name === '__other__') hero.focus();
+}
+document.getElementById('hero-preset-select').addEventListener('change', onHeroSelectionChange);
+document.getElementById('hero').addEventListener('input', () => {
+    if (toolMode === 'normal') normalHeroName = document.getElementById('hero').value;
+});
+// 設定はキャラ・アビ番号単位。旧版の奇数偶数データも読み込む。
+let abilityEffectSettings = {};
+let summonEffectSettings = {};
+function abilityEffectKey(characterId, number) { return `${characterId}:${Number(number)}`; }
+function getAbilityEffectSetting(characterId, number) {
+    const raw = abilityEffectSettings[abilityEffectKey(characterId, number)];
+    if (!raw) return null;
+    if (raw.mode === 'odd-even') return {mode:'cycle', length:2, effects:[String(raw.odd || ''), String(raw.even || '')]};
+    if (raw.mode === 'cycle' && [2,3,5].includes(Number(raw.length))) {
+        return {mode:'cycle', length:Number(raw.length), effects:Array.from({length:Number(raw.length)}, (_,i) => String(raw.effects?.[i] || ''))};
+    }
+    return null;
+}
+function getCharacterDisplayName(id) {
+    if (toolMode === 'beethoven' && id === 'hero') return 'ベートーヴェン';
+    return document.getElementById(id)?.value.trim() || ({hero:'英霊',char1:'神姫1',char2:'神姫2',char3:'神姫3',char4:'神姫4'})[id] || id;
+}
+function getSummonEffectSetting(id) {
+    const item=summonEffectSettings[id];
+    if (!item || !['every','interval','specific'].includes(item.mode)) return null;
+    return item;
+}
+// 引数のカウンターを更新して、該当召喚で発動した効果の配列を返す。
+function calculateSummonEffects(move, counters) {
+    if (move.type !== 'summon') return [];
+    const result=[];
+    for (const id of ['hero','char1','char2','char3','char4']) {
+        const setting=getSummonEffectSetting(id);
+        if (!setting) continue;
+        counters[id]=(counters[id] || 0)+1;
+        const count=counters[id];
+        const interval=Math.max(1, Math.min(99, Number(setting.interval) || 3));
+        const summonName=String(move.text || '').replace(/召喚$/, '').trim();
+        const name=String(setting.summonName || '').replace(/召喚$/, '').trim();
+        const triggered= setting.mode==='every' ||
+            (setting.mode==='interval' && count % interval === 0) ||
+            (setting.mode==='specific' && name !== '' && summonName === name);
+        if (triggered) result.push({characterId:id, name:getCharacterDisplayName(id), text:String(setting.effect || '効果の説明なし'), count});
+    }
+    return result;
+}
+
 const SCORE_COLORS = ["red", "yellow", "green", "blue"];
 const SCORE_NAMES = { red: "紅", yellow: "黄", green: "翠", blue: "蒼" };
 
@@ -28,26 +143,39 @@ function isFixedBeethovenAbility(characterId, number) {
         Number(number) >= 1 && Number(number) <= 3;
 }
 
+function isFixedPresetAbility(characterId, number) {
+    return characterId === 'hero' && Number(number) >= 1 && Number(number) <= 3 && !!activeHeroPreset();
+}
+function isFixedHeroAbility(characterId, number) {
+    return isFixedBeethovenAbility(characterId, number) || isFixedPresetAbility(characterId, number);
+}
 function effectiveAbilityColor(characterId, number, storedColor) {
-    return isFixedBeethovenAbility(characterId, number) ? "yellow" : (storedColor || "");
+    if (isFixedBeethovenAbility(characterId, number)) return 'yellow';
+    if (isFixedPresetAbility(characterId, number)) return activeHeroPreset()[Number(number)-1];
+    return storedColor || '';
 }
 
 function effectiveMoveColor(move) {
     if (move.type !== "ability") return move.color || "";
-    return effectiveAbilityColor(move.characterId, move.abilityNumber, move.color);
+    // 既存JSONに保存された履歴色は上書きしない。
+    // 新規入力・編集の色だけ英霊プリセットで固定する。
+    return isFixedBeethovenAbility(move.characterId, move.abilityNumber) ? 'yellow' : (move.color || '');
 }
 
 function isFixedBeethovenButton(button) {
-    const heroButtons = document.querySelectorAll('#left-column > .character:first-child .buttons button');
-    return toolMode === "beethoven" && Array.from(heroButtons).slice(0, 3).includes(button);
+    return (toolMode === 'beethoven' || !!activeHeroPreset()) && heroAbilityButtons().slice(0,3).includes(button);
 }
 
 function updateBeethovenFixedButtons() {
-    const heroButtons = document.querySelectorAll('#left-column > .character:first-child .buttons button');
-    heroButtons.forEach((button, index) => {
-        if (toolMode === "beethoven" && index < 3) {
+    const preset = activeHeroPreset();
+    heroAbilityButtons().forEach((button, index) => {
+        if (toolMode === 'beethoven' && index < 3) {
             button.title = `ベートーヴェン${index + 1}アビ：黄固定・旋律獲得なし`;
             button.setAttribute('aria-label', `${index + 1}アビ（黄固定・旋律獲得なし）`);
+        } else if (preset && index < 3) {
+            const color = {red:'赤',yellow:'黄',green:'緑',blue:'青'}[preset[index]];
+            button.title = `${document.getElementById('hero').value}${index + 1}アビ：${color}固定`;
+            button.setAttribute('aria-label', `${index + 1}アビ（${color}固定）`);
         } else {
             button.removeAttribute('aria-label');
             button.removeAttribute('title');
@@ -59,10 +187,10 @@ function updateEditorFixedColor() {
     const character = document.getElementById('editor-character').value;
     const number = Number(document.getElementById('editor-number').value);
     const selector = document.getElementById('editor-color');
-    const fixed = isFixedBeethovenAbility(character, number);
+    const fixed = isFixedHeroAbility(character, number);
     selector.disabled = fixed;
-    selector.title = fixed ? 'ベートーヴェン1～3アビの色は黄色固定です' : '';
-    if (fixed) selector.value = 'yellow';
+    selector.title = fixed ? '選択した英霊の1～3アビは指定色で固定されています' : '';
+    if (fixed) selector.value = effectiveAbilityColor(character, number, selector.value);
 }
 
 
@@ -192,6 +320,7 @@ function setMode(mode, options = {}) {
     document.getElementById("beethoven-panel").hidden = toolMode !== "beethoven";
     document.getElementById("tab-normal").setAttribute("aria-selected", toolMode === "normal" ? "true" : "false");
     document.getElementById("tab-beethoven").setAttribute("aria-selected", toolMode === "beethoven" ? "true" : "false");
+    syncHeroFields();
     updateBeethovenFixedButtons();
     updateEditorFixedColor();
     updateLog();
@@ -365,6 +494,104 @@ function escapeHtml(value) {
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[ch]);
 }
+
+// 試作：2・3・5回周期、及びキャラクター別の召喚時追加効果。
+function openAbilityEffectDialog(characterId, number) {
+    const dialog=document.getElementById('ability-effect-dialog');
+    if (characterId) document.getElementById('ability-effect-character').value=characterId;
+    if (number) document.getElementById('ability-effect-number').value=String(number);
+    populateAbilityEffectDialog(); populateSummonEffectDialog(); dialog.showModal();
+}
+function closeAbilityEffectDialog() { document.getElementById('ability-effect-dialog').close(); }
+function populateAbilityEffectDialog() {
+    const charId=document.getElementById('ability-effect-character').value;
+    const num=Number(document.getElementById('ability-effect-number').value);
+    const item=getAbilityEffectSetting(charId,num);
+    const mode=item ? String(item.length) : 'normal';
+    document.querySelector(`input[name="ability-effect-mode"][value="${mode}"]`).checked=true;
+    renderCycleEffectFields();
+    for (let i=0;i<(item?.length || 0);i++) {
+        const field=document.getElementById(`ability-cycle-effect-${i}`);
+        if (field) field.value=item.effects[i] || '';
+    }
+    updateAbilityEffectPreview();
+}
+function renderCycleEffectFields() {
+    const count=Number(document.querySelector('input[name="ability-effect-mode"]:checked').value);
+    const region=document.getElementById('ability-effect-fields');
+    region.hidden=![2,3,5].includes(count);
+    region.innerHTML='';
+    if (![2,3,5].includes(count)) return;
+    for (let i=0;i<count;i++) {
+        const label=document.createElement('label');
+        label.textContent=`${i+1}回目の効果`;
+        const field=document.createElement('input');
+        field.id=`ability-cycle-effect-${i}`;
+        field.type='text';field.maxLength=180;field.placeholder=`${i+1}段階目の効果を入力`;
+        field.addEventListener('input',updateAbilityEffectPreview);
+        label.append(field);region.append(label);
+    }
+}
+function updateAbilityEffectPreview() {
+    const count=Number(document.querySelector('input[name="ability-effect-mode"]:checked').value);
+    const charId=document.getElementById('ability-effect-character').value;
+    const number=Number(document.getElementById('ability-effect-number').value);
+    const target=document.getElementById('ability-effect-preview');
+    if (![2,3,5].includes(count)) {
+        target.innerHTML='<strong>プレビュー</strong><div>通常：発動サイクルの追加表示はありません。</div>';
+        return;
+    }
+    let content=`<div class="preview-title">${escapeHtml(getCharacterDisplayName(charId))}${number}アビ：${count}回周期</div>`;
+    const effects=Array.from({length:count},(_,i)=>document.getElementById(`ability-cycle-effect-${i}`)?.value.trim() || '（効果を入力）');
+    for (let n=1;n<=count+1;n++) {
+        const stage=(n-1)%count;
+        content+=`<div class="preview-line">${n}回目 <strong>${stage+1}/${count}</strong>：${escapeHtml(effects[stage])}</div>`;
+    }
+    target.innerHTML=content;
+}
+function saveCycleEffectSetting() {
+    const id=document.getElementById('ability-effect-character').value;
+    const number=Number(document.getElementById('ability-effect-number').value);
+    const key=abilityEffectKey(id,number);
+    const length=Number(document.querySelector('input[name="ability-effect-mode"]:checked').value);
+    if ([2,3,5].includes(length)) abilityEffectSettings[key]={mode:'cycle',length,
+        effects:Array.from({length},(_,i)=>document.getElementById(`ability-cycle-effect-${i}`).value.trim())};
+    else delete abilityEffectSettings[key];
+    updateLog();
+    document.getElementById('ability-effect-preview').insertAdjacentHTML('beforeend','<div class="saved-hint">保存しました</div>');
+}
+function populateSummonEffectDialog() {
+    const id=document.getElementById('summon-effect-character').value;
+    const setting=getSummonEffectSetting(id);
+    document.querySelector(`input[name="summon-effect-mode"][value="${setting?.mode || 'none'}"]`).checked=true;
+    document.getElementById('summon-effect-interval').value=setting?.interval || 3;
+    document.getElementById('summon-effect-name').value=setting?.summonName || '';
+    document.getElementById('summon-effect-text').value=setting?.effect || '';
+    updateSummonEffectFields();
+}
+function updateSummonEffectFields() {
+    const mode=document.querySelector('input[name="summon-effect-mode"]:checked').value;
+    document.getElementById('summon-effect-fields').hidden=mode==='none';
+    document.getElementById('summon-interval-wrap').hidden=mode!=='interval';
+    document.getElementById('summon-specific-wrap').hidden=mode!=='specific';
+}
+function saveSummonEffectSetting() {
+    const id=document.getElementById('summon-effect-character').value;
+    const mode=document.querySelector('input[name="summon-effect-mode"]:checked').value;
+    if (mode==='none') delete summonEffectSettings[id];
+    else summonEffectSettings[id]={mode,
+        interval:Math.max(1, Math.min(99, Number(document.getElementById('summon-effect-interval').value) || 3)),
+        summonName:document.getElementById('summon-effect-name').value.trim(),
+        effect:document.getElementById('summon-effect-text').value.trim()};
+    updateLog();
+    document.getElementById('summon-effect-text').insertAdjacentHTML('afterend','<span class="saved-hint">保存しました</span>');
+}
+document.getElementById('ability-effect-character').addEventListener('change',populateAbilityEffectDialog);
+document.getElementById('ability-effect-number').addEventListener('change',populateAbilityEffectDialog);
+document.querySelectorAll('input[name="ability-effect-mode"]').forEach(el=>el.addEventListener('change',()=>{renderCycleEffectFields();updateAbilityEffectPreview();}));
+document.getElementById('summon-effect-character').addEventListener('change',populateSummonEffectDialog);
+document.querySelectorAll('input[name="summon-effect-mode"]').forEach(el=>el.addEventListener('change',updateSummonEffectFields));
+document.getElementById('ability-effect-form').addEventListener('submit',e=>e.preventDefault());
 
 function getAbilityInfo(characterId, number) {
     const label = document.getElementById(characterId).value.trim() ||
@@ -568,6 +795,7 @@ function updateLog() {
 
     // アビリティ累計回数
     let abilityCount = {};
+    const summonTriggerCounts = {};
     const activeTurnScore = {red: 0, yellow: 0, green: 0, blue: 0};
     const activeTurn = (editingTurn ?? currentTurn);
     let activeTurnPending = [];
@@ -639,6 +867,13 @@ function updateLog() {
             const turnAbilityOrder = move.type === "ability"
                 ? `<span class="turn-ability-order">${turnAbilityCount}回目</span>`
                 : "";
+            const currentEffect=move.type==='ability' ? getAbilityEffectSetting(move.characterId,move.abilityNumber) : null;
+            const cycleStep=currentEffect ? (abilityCount[move.text]-1)%currentEffect.length : -1;
+            const effectText=currentEffect ? currentEffect.effects[cycleStep] : '';
+            const cycleLabel=currentEffect
+              ? `<span class="parity-detail"><span class="parity-mark">${cycleStep+1}/${currentEffect.length}段階：</span>${escapeHtml(effectText || '効果の説明なし')}</span>` : '';
+            const triggeredSummons=move.type==='summon' ? calculateSummonEffects(move,summonTriggerCounts) : [];
+            const summonLabel=triggeredSummons.map(s=>`<span class="summon-effect-detail">${escapeHtml(s.name)}・召喚追加効果：${escapeHtml(s.text)}</span>`).join('');
             const memoText = escapeHtml(move.memo || "");
             const startGroup = scoreAnalysis?.groupsByStart[moveIndex];
             const endGroup = scoreAnalysis?.groupsByEnd[moveIndex];
@@ -668,7 +903,7 @@ function updateLog() {
 
                       <span class="drag-handle">☰</span>
 
-                         <span class="move-text">${text}${turnAbilityOrder}${warning}</span>
+                         <span class="move-text">${text}${turnAbilityOrder}${cycleLabel}${summonLabel}${warning}</span>
 
                          <button class="edit-action" onclick="openAbilityEditor('insert', ${move.id})" title="この前にアビを挿入">＋</button>
                          ${move.type === 'ability' ? `<button class="edit-action" onclick="openAbilityEditor('edit', ${move.id})" title="アビを修正">編集</button>` : ''}
@@ -783,7 +1018,7 @@ const colors = [
 
 function changeColor(button) {
 
-    // ベートーヴェン1～3アビは右クリック・長押しでも色を変えられない。
+    // ベートーヴェン、指定S2/S3英霊の1～3アビは右クリック・長押しでも色を変えられない。
     if (isFixedBeethovenButton(button)) return;
     let index = colors.indexOf(button.dataset.color);
 
@@ -833,6 +1068,8 @@ function saveData() {
      moves: moves,
      toolMode: toolMode,
      normalHeroName: normalHeroName,
+     abilityEffectSettings: abilityEffectSettings,
+     summonEffectSettings: summonEffectSettings,
      hero: document.getElementById("hero").value,
      char1: document.getElementById("char1").value,
      char2: document.getElementById("char2").value,
@@ -871,11 +1108,12 @@ function saveData() {
 // 表計算ソフトで開けるUTF-8（BOM付き）CSVを保存する。1行=1行動。
 // JSONは引き続き再編集用の保存形式として残す。
 function exportCsv() {
-    const headers = ["ターン", "ターン内順番", "ターン内アビ回数", "種類", "キャラクター", "アビ番号", "行動内容", "色", "アビ通算回数", "メモ", "ベートーヴェン譜面判定", "備考"];
+    const headers = ["ターン", "ターン内順番", "ターン内アビ回数", "種類", "キャラクター", "アビ番号", "行動内容", "色", "アビ通算回数", "メモ", "ベートーヴェン譜面判定", "備考", "発動サイクル段階", "発動サイクル効果", "召喚時追加効果"];
     const typeLabels = {ability: "アビリティ", summon: "召喚", attack: "攻撃"};
     const colorLabels = {red: "赤", yellow: "黄", green: "緑", blue: "青", other: "その他"};
     const rows = [headers];
     const abilityTotals = new Map();
+    const csvSummonTriggerCounts = {};
     const turnList = [...new Set(moves.map(move => Number(move.turn)))].sort((a, b) => a - b);
     const party = {hero: document.getElementById("hero").value,
         char1: document.getElementById("char1").value,
@@ -902,7 +1140,12 @@ function exportCsv() {
                 isAbility ? move.abilityNumber || "" : "",
                 move.text || "", isAbility ? colorLabels[effectiveMoveColor(move)] || "" : "",
                 isAbility ? abilityTotals.get(key) : "", move.memo || "",
-                group ? group.resultText : "", note
+                group ? group.resultText : "", note,
+                isAbility && getAbilityEffectSetting(move.characterId,move.abilityNumber) ?
+                    `${(abilityTotals.get(key)-1) % getAbilityEffectSetting(move.characterId,move.abilityNumber).length + 1}/${getAbilityEffectSetting(move.characterId,move.abilityNumber).length}` : '',
+                isAbility && getAbilityEffectSetting(move.characterId,move.abilityNumber) ?
+                    getAbilityEffectSetting(move.characterId,move.abilityNumber).effects[(abilityTotals.get(key)-1)%getAbilityEffectSetting(move.characterId,move.abilityNumber).length] : '',
+                move.type==='summon' ? calculateSummonEffects(move,csvSummonTriggerCounts).map(s=>`${s.name}：${s.text}`).join(' / ') : ''
             ]);
         });
     }
@@ -948,6 +1191,25 @@ function loadData(event) {
         const targetMode = data.toolMode === "beethoven" || data.toolMode === "normal"
             ? data.toolMode : toolMode;
         moves = data.moves;
+        abilityEffectSettings = {};
+        if (data.abilityEffectSettings && typeof data.abilityEffectSettings === 'object' && !Array.isArray(data.abilityEffectSettings)) {
+            for (const [key,value] of Object.entries(data.abilityEffectSettings)) {
+                if (!/^(hero|char[1-4]):[1-4]$/.test(key) || !value) continue;
+                if (value.mode==='odd-even') abilityEffectSettings[key]={mode:'odd-even',odd:String(value.odd || ''),even:String(value.even || '')};
+                if (value.mode==='cycle' && [2,3,5].includes(Number(value.length))) {
+                    const length=Number(value.length);
+                    abilityEffectSettings[key]={mode:'cycle',length,effects:Array.from({length},(_,i)=>String(value.effects?.[i] || ''))};
+                }
+            }
+        }
+        summonEffectSettings = {};
+        if (data.summonEffectSettings && typeof data.summonEffectSettings==='object' && !Array.isArray(data.summonEffectSettings)) {
+            for (const [key,value] of Object.entries(data.summonEffectSettings)) {
+                if (!/^(hero|char[1-4])$/.test(key) || !value || !['every','interval','specific'].includes(value.mode)) continue;
+                summonEffectSettings[key]={mode:value.mode,interval:Math.max(1,Math.min(99,Number(value.interval)||3)),
+                    summonName:String(value.summonName || ''),effect:String(value.effect || '')};
+            }
+        }
         editingTurn = null;
         syncCurrentTurn();
         const importedHero = String(data.hero || "");
@@ -980,7 +1242,12 @@ buttons.forEach((button, index) => {
     }
 
 });
+        // 旧JSONを含めて、選択状態と色指定を復元する。
+        syncHeroSelectionFromName(normalHeroName);
+        customHeroButtonColors = heroAbilityButtons().slice(0,3).map(button => button.dataset.color || '');
+        if (targetMode === 'normal' && activeHeroPreset()) applyHeroButtonColors(activeHeroPreset());
         updateBeethovenFixedButtons();
+        updateEditorFixedColor();
         updateLog();
 
     };
@@ -1068,6 +1335,8 @@ function dragLeave(event) {
     event.currentTarget.classList.remove("drag-over");
 
 }
+syncHeroSelectionFromName(document.getElementById('hero').value);
+customHeroButtonColors = heroAbilityButtons().slice(0,3).map(button => button.dataset.color || '');
 updateBeethovenFixedButtons();
 updateLog();
 updateBackToTopVisibility();
